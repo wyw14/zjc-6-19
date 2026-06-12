@@ -1,4 +1,4 @@
-﻿const API_BASE_URL = 'http://localhost:6048/api';
+﻿﻿﻿﻿﻿﻿﻿const API_BASE_URL = 'http://localhost:6048/api';
 
 const CARD_EMOJIS = {
   1: '🍎',
@@ -38,6 +38,11 @@ let elapsedTime = 0;
 let gameStarted = false;
 let isProcessing = false;
 let isPaused = false;
+let matchTimeout = null;
+let matchTimeoutType = null;
+let matchTimeoutStart = 0;
+let matchTimeoutDuration = 0;
+let matchTimeoutRemaining = 0;
 
 async function initGame() {
   resetGameState();
@@ -59,6 +64,15 @@ function resetGameState() {
     clearInterval(timer);
     timer = null;
   }
+  
+  if (matchTimeout) {
+    clearTimeout(matchTimeout);
+    matchTimeout = null;
+  }
+  matchTimeoutType = null;
+  matchTimeoutStart = 0;
+  matchTimeoutDuration = 0;
+  matchTimeoutRemaining = 0;
   
   updateTimerDisplay();
   movesEl.textContent = '0';
@@ -152,24 +166,36 @@ function checkMatch() {
   const id2 = parseInt(card2.dataset.id);
 
   if (id1 === id2) {
-    setTimeout(() => {
+    matchTimeoutType = 'match';
+    matchTimeoutDuration = 500;
+    matchTimeoutStart = Date.now();
+    matchTimeoutRemaining = 500;
+    matchTimeout = setTimeout(() => {
       card1.classList.add('matched');
       card2.classList.add('matched');
       matchedPairs++;
       matchedEl.textContent = `${matchedPairs}/8`;
       flippedCards = [];
       isProcessing = false;
+      matchTimeout = null;
+      matchTimeoutType = null;
       
       if (matchedPairs === 8) {
         endGame();
       }
     }, 500);
   } else {
-    setTimeout(() => {
+    matchTimeoutType = 'nomatch';
+    matchTimeoutDuration = 1000;
+    matchTimeoutStart = Date.now();
+    matchTimeoutRemaining = 1000;
+    matchTimeout = setTimeout(() => {
       unflipCard(card1);
       unflipCard(card2);
       flippedCards = [];
       isProcessing = false;
+      matchTimeout = null;
+      matchTimeoutType = null;
     }, 1000);
   }
 }
@@ -197,9 +223,56 @@ function togglePause() {
     isPaused = false;
     pauseBtn.textContent = '⏸️ 暂停';
     gameBoard.classList.remove('paused');
+    
+    if (matchTimeout && matchTimeoutType) {
+      clearTimeout(matchTimeout);
+      matchTimeout = null;
+    }
+    
+    if (matchTimeoutType && flippedCards.length === 2) {
+      const remaining = matchTimeoutRemaining;
+      matchTimeoutStart = Date.now();
+      matchTimeoutDuration = remaining;
+      
+      const [card1, card2] = flippedCards;
+      
+      if (matchTimeoutType === 'match') {
+        matchTimeout = setTimeout(() => {
+          card1.classList.add('matched');
+          card2.classList.add('matched');
+          matchedPairs++;
+          matchedEl.textContent = `${matchedPairs}/8`;
+          flippedCards = [];
+          isProcessing = false;
+          matchTimeout = null;
+          matchTimeoutType = null;
+          
+          if (matchedPairs === 8) {
+            endGame();
+          }
+        }, remaining);
+      } else if (matchTimeoutType === 'nomatch') {
+        matchTimeout = setTimeout(() => {
+          unflipCard(card1);
+          unflipCard(card2);
+          flippedCards = [];
+          isProcessing = false;
+          matchTimeout = null;
+          matchTimeoutType = null;
+        }, remaining);
+      }
+    }
   } else {
     clearInterval(timer);
     timer = null;
+    
+    if (matchTimeout) {
+      matchTimeoutRemaining = matchTimeoutDuration - (Date.now() - matchTimeoutStart);
+      if (matchTimeoutRemaining < 0) matchTimeoutRemaining = 0;
+      clearTimeout(matchTimeout);
+      matchTimeout = null;
+    }
+    
     isPaused = true;
     pauseBtn.textContent = '▶️ 继续';
     gameBoard.classList.add('paused');
@@ -209,6 +282,15 @@ function togglePause() {
 function endGame() {
   clearInterval(timer);
   timer = null;
+  
+  if (matchTimeout) {
+    clearTimeout(matchTimeout);
+    matchTimeout = null;
+  }
+  matchTimeoutType = null;
+  matchTimeoutStart = 0;
+  matchTimeoutDuration = 0;
+  matchTimeoutRemaining = 0;
   
   pauseBtn.disabled = true;
   isPaused = false;
